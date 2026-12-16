@@ -1,0 +1,14 @@
+name: preflight-i686
+on: [push, workflow_dispatch]
+jobs:
+  linux-i686:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm --platform linux/386 -v "$PWD":/src -w /src i386/ubuntu:focal sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential git >/dev/null && git config --global --add safe.directory /src && make -C src -f Makefile.libretro -j$(nproc) && ls -l src/pcem_libretro.so'
+  windows-i686:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-mingw-w64-i686-posix
+      - run: make -C src -f Makefile.libretro platform=win CC=i686-w64-mingw32-gcc-posix CXX=i686-w64-mingw32-g++-posix -j$(nproc) && ls -l src/pcem_libretro.dll
