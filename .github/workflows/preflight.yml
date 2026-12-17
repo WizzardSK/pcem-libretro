@@ -1,0 +1,75 @@
+name: preflight
+on: [push, workflow_dispatch]
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: x64-xenial, runner: ubuntu-24.04, image: "ubuntu:16.04"}
+          - {name: arm64, runner: ubuntu-24.04-arm, image: "ubuntu:20.04"}
+          - {name: i686, runner: ubuntu-24.04, image: "i386/ubuntu:18.04"}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v $PWD:/src -w /src ${{ matrix.image }} bash -c 'apt-get -qq update >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y build-essential git >/dev/null; make -C src -f Makefile.libretro -j$(nproc) > /tmp/b.log 2>&1 || true; echo done; grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; ls -l src/pcem_libretro.so'
+      - uses: actions/upload-artifact@v4
+        with: {name: "pcem-linux-${{ matrix.name }}", path: src/pcem_libretro.so}
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, i686]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -qq install -y g++-mingw-w64-x86-64 g++-mingw-w64-i686 >/dev/null
+          a=${{ matrix.arch }}
+          make -C src -f Makefile.libretro platform=win CC=$a-w64-mingw32-gcc CXX=$a-w64-mingw32-g++ -j$(nproc) > /tmp/b.log 2>&1 || true; echo done; grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; ls -l src/pcem_libretro.dll
+      - uses: actions/upload-artifact@v4
+        with: {name: "pcem-windows-${{ matrix.arch }}", path: src/pcem_libretro.dll}
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android-arm, android-arm64, android-x86, android-x86_64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export ANDROID_NDK_LLVM=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          make -C src -f Makefile.libretro platform=${{ matrix.platform }} -j$(nproc) > /tmp/b.log 2>&1 || true; echo done; grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; ls -l src/pcem_libretro_android.so
+  apple:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [osx-x64, osx-arm64, ios-arm64, tvos-arm64]
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          case ${{ matrix.platform }} in
+            osx-x64) make -C src -f Makefile.libretro platform=osx CC=clang CXX=clang++ -j4 > /tmp/b.log 2>&1 || true ;;
+            osx-arm64) make -C src -f Makefile.libretro platform=osx CC=clang CXX=clang++ CROSS_COMPILE=1 LIBRETRO_APPLE_PLATFORM=arm64-apple-macos10.15 LIBRETRO_APPLE_ISYSROOT=$(xcodebuild -version -sdk macosx Path) -j4 > /tmp/b.log 2>&1 || true ;;
+            *) make -C src -f Makefile.libretro platform=${{ matrix.platform }} -j4 > /tmp/b.log 2>&1 || true ;;
+          esac; echo rc=$?
+          grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; ls -l src/*.dylib
+  libnx:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export DOCKER_CONFIG=$(mktemp -d)
+          docker run --rm -v $PWD:/src -w /src devkitpro/devkita64 bash -c 'make -C src -f Makefile.libretro -j$(nproc) platform=libnx > /tmp/b.log 2>&1 || true; echo done; grep error /tmp/b.log | head; ls -l src/*.a'
+  windows-gcc15:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, i686]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v $PWD:/src -w /src archlinux bash -c 'pacman -Sy --noconfirm --needed mingw-w64-gcc make git >/dev/null 2>&1; a=${{ matrix.arch }}; $a-w64-mingw32-gcc --version | head -1; make -C src -f Makefile.libretro platform=win64 CC=$a-w64-mingw32-gcc CXX=$a-w64-mingw32-g++ -j$(nproc) -k > /tmp/b.log 2>&1 || true; grep -E "error" /tmp/b.log | sort | uniq -c | head -40; ls -l src/pcem_libretro.dll'
