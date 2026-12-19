@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [osx-x64, osx-arm64, ios-arm64, tvos-arm64]
+        platform: [osx-x64, osx-arm64, ios-arm64, ios9, tvos-arm64]
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,12 @@ jobs:
             *) make -C src -f Makefile.libretro platform=${{ matrix.platform }} -j4 > /tmp/b.log 2>&1 || true ;;
           esac; echo rc=$?
           grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; ls -l src/*.dylib
+  libounce:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --user root -v $PWD:/src -w /src reallibretroretroarch/libretro-build-libounce-devkitpro bash -c 'git config --global --add safe.directory "*"; export OUNCE_SHARED=1; source $DEVKITPRO/switch2vars.sh; make -C src -f Makefile.libretro -j$(nproc) platform=libounce > /tmp/b.log 2>&1; echo rc=$?; grep -E "error|undefined" /tmp/b.log | sort | uniq -c | head -40; tail -3 /tmp/b.log; ls -l src/*.nro src/*.elf'
   libnx:
     runs-on: ubuntu-24.04
     steps:
